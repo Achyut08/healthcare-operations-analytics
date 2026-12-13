@@ -1,0 +1,165 @@
+// Healthcare Operations Analytics | Core + Advanced DAX
+// Table names/column names match Module07_Healthcare_Assessment_Dataset.xlsx.
+// Create these as MEASURES unless explicitly marked calculated column.
+
+// CORE VOLUME & STATUS
+Total Encounters = COUNTROWS(Fact_Encounters)
+
+Completed Encounters =
+CALCULATE([Total Encounters], KEEPFILTERS(Fact_Encounters[AppointmentStatus] = "Completed"))
+
+Cancelled Encounters =
+CALCULATE([Total Encounters], KEEPFILTERS(Fact_Encounters[AppointmentStatus] = "Cancelled"))
+
+No-Show Encounters =
+CALCULATE([Total Encounters], KEEPFILTERS(Fact_Encounters[AppointmentStatus] = "No-show"))
+
+Rescheduled Encounters =
+CALCULATE([Total Encounters], KEEPFILTERS(Fact_Encounters[AppointmentStatus] = "Rescheduled"))
+
+Completion Rate =
+DIVIDE([Completed Encounters], [Total Encounters], 0)
+
+No-Show Rate =
+DIVIDE([No-Show Encounters], [Total Encounters], 0)
+
+Cancellation Rate =
+DIVIDE([Cancelled Encounters], [Total Encounters], 0)
+
+// ACCESS & SERVICE
+Average Wait (min) =
+CALCULATE(AVERAGE(Fact_Encounters[WaitMinutes]), Fact_Encounters[AppointmentStatus] = "Completed")
+
+Average Consultation (min) =
+CALCULATE(AVERAGE(Fact_Encounters[ConsultationMinutes]), Fact_Encounters[AppointmentStatus] = "Completed")
+
+Average Satisfaction =
+AVERAGE(Fact_Encounters[SatisfactionScore])
+
+Readmissions =
+CALCULATE([Total Encounters], Fact_Encounters[ReadmissionFlag] = 1)
+
+Readmission Rate =
+DIVIDE([Readmissions], [Completed Encounters], 0)
+
+// FINANCIALS
+Billed Amount (INR) = SUM(Fact_Encounters[BilledAmount])
+Collected Amount (INR) = SUM(Fact_Encounters[CollectedAmount])
+Operating Cost (INR) = SUM(Fact_Encounters[OperatingCost])
+
+Net Contribution (INR) =
+[Collected Amount (INR)] - [Operating Cost (INR)]
+
+Collection Rate =
+DIVIDE([Collected Amount (INR)], [Billed Amount (INR)], 0)
+
+Avg Collection per Completed Encounter =
+DIVIDE([Collected Amount (INR)], [Completed Encounters], 0)
+
+Cost per Completed Encounter =
+DIVIDE(
+    CALCULATE([Operating Cost (INR)], Fact_Encounters[AppointmentStatus] = "Completed"),
+    [Completed Encounters],
+    0
+)
+
+// TIME INTELLIGENCE — Dim_Date must be marked as the date table.
+// Active relationship: Dim_Date[DateKey] -> Fact_Encounters[EncounterDateKey]
+Encounters MTD = TOTALMTD([Total Encounters], Dim_Date[Date])
+Encounters YTD = TOTALYTD([Total Encounters], Dim_Date[Date])
+Collections MTD = TOTALMTD([Collected Amount (INR)], Dim_Date[Date])
+Collections YTD = TOTALYTD([Collected Amount (INR)], Dim_Date[Date])
+
+Encounters Prior Period =
+CALCULATE([Total Encounters], DATEADD(Dim_Date[Date], -1, MONTH))
+
+Encounters MoM Change % =
+DIVIDE([Total Encounters] - [Encounters Prior Period], [Encounters Prior Period], 0)
+
+Encounters Prior Year =
+CALCULATE([Total Encounters], SAMEPERIODLASTYEAR(Dim_Date[Date]))
+
+Encounters YoY Change % =
+DIVIDE([Total Encounters] - [Encounters Prior Year], [Encounters Prior Year], 0)
+
+Collections Prior Year =
+CALCULATE([Collected Amount (INR)], SAMEPERIODLASTYEAR(Dim_Date[Date]))
+
+Collections YoY Change % =
+DIVIDE([Collected Amount (INR)] - [Collections Prior Year], [Collections Prior Year], 0)
+
+// ALTERNATE DATE ROLE: claim-date analysis (inactive relationship)
+Collections by Claim Date =
+CALCULATE(
+    [Collected Amount (INR)],
+    USERELATIONSHIP(Dim_Date[DateKey], Fact_Encounters[ClaimDateKey])
+)
+
+// ADVANCED FILTER CONTEXT
+All-Department Encounters =
+CALCULATE([Total Encounters], ALL(Dim_Department))
+
+Department Share % =
+DIVIDE([Total Encounters], [All-Department Encounters], 0)
+
+Department Rank =
+RANKX(ALLSELECTED(Dim_Department[DepartmentName]), [Total Encounters],, DESC, DENSE)
+
+Top 5 Department Encounters =
+VAR RankedDepartments =
+    TOPN(5, ALLSELECTED(Dim_Department[DepartmentName]), [Total Encounters], DESC)
+RETURN
+    CALCULATE([Total Encounters], KEEPFILTERS(RankedDepartments))
+
+Selected-Period Encounters =
+CALCULATE([Total Encounters], ALLSELECTED(Dim_Date))
+
+// ITERATOR: SUMX demonstrates row-by-row evaluation then aggregation.
+Total Net Contribution (Row-wise) =
+SUMX(
+    Fact_Encounters,
+    Fact_Encounters[CollectedAmount] - Fact_Encounters[OperatingCost]
+)
+
+// ALLSELECTED: percent of currently selected report slice.
+Selected-Slice Collection Share % =
+DIVIDE(
+    [Collected Amount (INR)],
+    CALCULATE([Collected Amount (INR)], ALLSELECTED(Dim_Department[DepartmentName])),
+    0
+)
+
+// KEEPFILTERS preserves existing department/other filters while adding status.
+Completed Encounters (Keep Filters) =
+CALCULATE(
+    [Total Encounters],
+    KEEPFILTERS(Fact_Encounters[AppointmentStatus] = "Completed")
+)
+
+// USERELATIONSHIP: discharge-date operational view.
+Encounters by Discharge Date =
+CALCULATE(
+    [Total Encounters],
+    USERELATIONSHIP(Dim_Date[DateKey], Fact_Encounters[DischargeDateKey])
+)
+
+// WHAT-IF: create a Power BI numeric parameter named Completion Target
+// (0.70 to 1.00, step 0.01). Then create:
+Completion Target Value = SELECTEDVALUE('Completion Target'[Completion Target], 0.85)
+Completion Target Gap = [Completion Rate] - [Completion Target Value]
+Completion Target Status =
+IF([Completion Rate] >= [Completion Target Value], "Target Met", "Below Target")
+
+// CALCULATED COLUMN (row context) — create in Fact_Encounters:
+Wait Band =
+SWITCH(
+    TRUE(),
+    Fact_Encounters[WaitMinutes] <= 15, "0–15 min",
+    Fact_Encounters[WaitMinutes] <= 30, "16–30 min",
+    Fact_Encounters[WaitMinutes] <= 60, "31–60 min",
+    "60+ min"
+)
+
+// Dynamic measure selector: easiest reliable implementation is a Field Parameter
+// via Modeling > New parameter > Fields; add Total Encounters, Completion Rate,
+// Average Wait (min), Collected Amount (INR), Average Satisfaction.

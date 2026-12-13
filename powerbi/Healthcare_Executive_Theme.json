@@ -1,0 +1,55 @@
+{
+  "name": "Healthcare Executive Blue",
+  "dataColors": [
+    "#164E63",
+    "#0F766E",
+    "#2563EB",
+    "#7C3AED",
+    "#D97706",
+    "#DC2626",
+    "#0891B2",
+    "#64748B"
+  ],
+  "background": "#F5F8FC",
+  "foreground": "#172B4D",
+  "tableAccent": "#0F766E",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "title": [
+          {
+            "color": {
+              "solid": {
+                "color": "#17324D"
+              }
+            },
+            "fontSize": 13,
+            "fontFamily": "Segoe UI",
+            "bold": true
+          }
+        ],
+        "background": [
+          {
+            "color": {
+              "solid": {
+                "color": "#FFFFFF"
+              }
+            },
+            "transparency": 0
+          }
+        ],
+        "border": [
+          {
+            "show": true,
+            "color": {
+              "solid": {
+                "color": "#E4EAF1"
+              }
+            },
+            "radius": 8
+          }
+        ]
+      }
+    }
+  }
+}
